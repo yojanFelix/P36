@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel de Control de Usuarios</title>
+    <style>
+        :root { --primary: #2563eb; --danger: #dc2626; --success: #16a34a; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f4f7f6; padding: 40px; }
+        .container { max-width: 900px; margin: auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        h2 { color: #333; border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        
+        /* Formulario */
+        .form-group { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+        input { padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; }
+        .full-width { grid-column: span 2; }
+        
+        .btn-container { display: flex; gap: 10px; }
+        button { border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .btn-save { background: var(--primary); color: white; flex: 2; }
+        .btn-clear { background: #64748b; color: white; flex: 1; }
+        button:hover { opacity: 0.9; transform: translateY(-1px); }
+
+        /* Tabla */
+        table { width: 100%; border-collapse: collapse; margin-top: 30px; }
+        th { background: #f8fafc; color: #64748b; text-align: left; padding: 12px; border-bottom: 2px solid #edf2f7; }
+        td { padding: 12px; border-bottom: 1px solid #edf2f7; color: #475569; }
+        .actions { display: flex; gap: 8px; }
+        .btn-edit { background: #f59e0b; color: white; padding: 5px 10px; font-size: 12px; }
+        .btn-delete { background: var(--danger); color: white; padding: 5px 10px; font-size: 12px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Gestión de Usuarios</h2>
+    
+    <!-- Sección de Registro/Modificación -->
+    <form id="userForm">
+        <input type="hidden" id="userId">
+        <div class="form-group">
+            <input type="text" id="nombres" placeholder="Nombre(s)" required>
+            <input type="text" id="apellidos" placeholder="Apellido(s)" required>
+            <input type="email" id="correo" placeholder="Correo electrónico" class="full-width" required>
+            <input type="password" id="contrasena" placeholder="Contraseña" class="full-width" required>
+        </div>
+        <div class="btn-container">
+            <button type="submit" class="btn-save" id="mainBtn">Registrar Usuario</button>
+            <button type="button" class="btn-clear" onclick="resetForm()">Cancelar / Limpiar</button>
+        </div>
+    </form>
+
+    <h2>Base de Datos (Consulta)</h2>
+    <table id="userTable">
+        <thead>
+            <tr>
+                <th>Nombre Completo</th>
+                <th>Correo</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            <!-- Los datos se cargan aquí dinámicamente -->
+        </tbody>
+    </table>
+</div>
+
+<script>
+    const userForm = document.getElementById('userForm');
+    const mainBtn = document.getElementById('mainBtn');
+
+    // 1. CONSULTAR (Leer todos los usuarios)
+    async function loadUsers() {
+        const res = await fetch('/usuarios');
+        const users = await res.json();
+        const tbody = document.querySelector('#userTable tbody');
+        
+        if (users.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="3" style="text-align:center">No hay usuarios registrados.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = users.map(u => `
+            <tr>
+                <td>${u.nombres} ${u.apellidos}</td>
+                <td>${u.correo}</td>
+                <td class="actions">
+                    <button class="btn-edit" onclick='editUser(${JSON.stringify(u)})'>Modificar</button>
+                    <button class="btn-delete" onclick='deleteUser(${u.id})'>Eliminar</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    // 2. REGISTRAR y MODIFICAR
+    userForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('userId').value;
+        const data = {
+            nombres: document.getElementById('nombres').value,
+            apellidos: document.getElementById('apellidos').value,
+            correo: document.getElementById('correo').value,
+            contrasena: document.getElementById('contrasena').value
+        };
+
+        const method = id ? 'PUT' : 'POST';
+        const url = id ? `/usuarios/${id}` : '/usuarios';
+
+        const response = await fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+
+        if (response.ok) {
+            resetForm();
+            loadUsers(); // Recarga la tabla automáticamente
+            alert(id ? 'Usuario actualizado con éxito' : 'Usuario registrado con éxito');
+        }
+    };
+
+    // 3. ELIMINAR
+    async function deleteUser(id) {
+        if (confirm('¿Estás seguro de que deseas eliminar este usuario?')) {
+            await fetch(`/usuarios/${id}`, { method: 'DELETE' });
+            loadUsers();
+        }
+    }
+
+    // 4. PREPARAR PARA MODIFICAR
+    function editUser(user) {
+        document.getElementById('userId').value = user.id;
+        document.getElementById('nombres').value = user.nombres;
+        document.getElementById('apellidos').value = user.apellidos;
+        document.getElementById('correo').value = user.correo;
+        document.getElementById('contrasena').value = user.contrasena;
+        
+        mainBtn.innerText = "Actualizar Cambios";
+        mainBtn.style.background = "#f59e0b";
+        window.scrollTo(0,0);
+    }
+
+    function resetForm() {
+        userForm.reset();
+        document.getElementById('userId').value = '';
+        mainBtn.innerText = "Registrar Usuario";
+        mainBtn.style.background = "var(--primary)";
+    }
+
+    // Cargar datos al abrir la página
+    loadUsers();
+</script>
+
+</body>
+</html>
